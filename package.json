@@ -18,7 +18,8 @@
     "test:e2e": "playwright test",
     "check": "npm run lint && npm test && npm run build",
     "format": "prettier --write .",
-    "test:production": "node tests/production.smoke.js"
+    "test:production": "node tests/production.smoke.js",
+    "db:history": "node --env-file-if-exists=.env server/db/history.js"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.2.0",

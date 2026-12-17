@@ -22,6 +22,7 @@ async function api(path, options = {}) {
   try {
     body = await response.json();
   } catch {
+    console.error(`API ${path} returned non-JSON response (${response.status})`);
     throw new Error('ยังเชื่อมต่อระบบบันทึกไม่ได้ ลองอีกครั้งนะ');
   }
   if (!response.ok) {

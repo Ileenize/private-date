@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,8 +86,70 @@ test('API persists immutable summaries, validates input, hides unrelated data an
     db = createDatabase(path);
     assert.equal(db.get(token).w, data().w);
     assert.equal(db.get('another-token'), undefined);
+    const history = db.getHistory(token);
+    assert.equal(history.length, 1);
+    assert.equal(history[0].action, 'INSERT');
+    assert.equal(history[0].old_data, null);
+    assert.equal(history[0].new_data.wish, data().w);
   } finally {
     db.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('SQLite triggers log updates and deletes, and v1 databases migrate with baseline history', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'little-date-history-'));
+  const path = join(folder, 'v1.sqlite');
+  const legacyDb = new DatabaseSync(path);
+  legacyDb.exec(`
+    CREATE TABLE invites (
+      token_hash TEXT PRIMARY KEY NOT NULL,
+      nickname TEXT NOT NULL,
+      date TEXT NOT NULL,
+      time TEXT NOT NULL,
+      wish TEXT NOT NULL,
+      decline_attempts INTEGER NOT NULL DEFAULT 0,
+      confirmed_at TEXT NOT NULL
+    );
+    INSERT INTO invites VALUES ('legacy-hash', 'ตุน', '2026-12-20', '23:00', 'ชาบู', 3, '2026-12-17T14:04:37.782Z');
+    PRAGMA user_version = 1;
+  `);
+  legacyDb.close();
+
+  const db = createDatabase(path);
+  try {
+    const initial = db.getHistory();
+    assert.equal(initial.length, 1);
+    assert.equal(initial[0].action, 'INSERT');
+    assert.equal(initial[0].token_hash, 'legacy-hash');
+    assert.equal(initial[0].new_data.nickname, 'ตุน');
+    assert.equal(initial[0].changed_at, '2026-12-17T14:04:37.782Z');
+  } finally {
+    db.close();
+  }
+
+  // Reopening an already migrated DB should not duplicate baseline rows, and direct SQL edits are logged.
+  const raw = new DatabaseSync(path);
+  try {
+    raw.prepare("UPDATE invites SET wish = 'กินของอร่อย' WHERE token_hash = ?").run('legacy-hash');
+    raw.prepare('DELETE FROM invites WHERE token_hash = ?').run('legacy-hash');
+  } finally {
+    raw.close();
+  }
+
+  const reopened = createDatabase(path);
+  try {
+    const all = reopened.getHistory();
+    assert.deepEqual(
+      all.map((row) => row.action),
+      ['INSERT', 'UPDATE', 'DELETE'],
+    );
+    assert.equal(all[1].old_data.wish, 'ชาบู');
+    assert.equal(all[1].new_data.wish, 'กินของอร่อย');
+    assert.equal(all[2].old_data.wish, 'กินของอร่อย');
+    assert.equal(all[2].new_data, null);
+  } finally {
+    reopened.close();
     rmSync(folder, { recursive: true, force: true });
   }
 });
