@@ -16,14 +16,18 @@ async function api(path, options = {}) {
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    throw new Error('เชื่อมต่อไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้งนะ');
+    const unavailable = new Error('เชื่อมต่อไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้งนะ');
+    unavailable.status = 503;
+    throw unavailable;
   }
   let body;
   try {
     body = await response.json();
   } catch {
     console.error(`API ${path} returned non-JSON response (${response.status})`);
-    throw new Error('ยังเชื่อมต่อระบบบันทึกไม่ได้ ลองอีกครั้งนะ');
+    const unavailable = new Error('ยังเชื่อมต่อระบบบันทึกไม่ได้ ลองอีกครั้งนะ');
+    unavailable.status = response.status;
+    throw unavailable;
   }
   if (!response.ok) {
     const error = new Error(body.message || 'ทำรายการไม่สำเร็จ');
@@ -71,10 +75,18 @@ export async function saveInvite(input) {
     const invite = { ...result.data, c: new Date().toISOString() };
     return { invite, url: makeSummaryUrl('r', encodePayload(invite)) };
   }
-  const { invite, token } = await api('/invites', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(result.data),
-  });
-  return { invite, url: makeSummaryUrl('id', token) };
+  try {
+    const { invite, token } = await api('/invites', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(result.data),
+    });
+    return { invite, url: makeSummaryUrl('id', token) };
+  } catch (error) {
+    if (error.status === 503) {
+      const invite = { ...result.data, c: new Date().toISOString() };
+      return { invite, url: makeSummaryUrl('r', encodePayload(invite)) };
+    }
+    throw error;
+  }
 }

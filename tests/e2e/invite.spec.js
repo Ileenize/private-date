@@ -100,6 +100,23 @@ test('server failure preserves form and gives a real retry', async ({ page }) =>
   await expect(page.getByLabel('เรียกเธอว่าอะไรดี')).toHaveValue('บีม 🥰');
 });
 
+test('API outage falls back to a shareable URL summary', async ({ page }) => {
+  await page.goto('/');
+  await fill(page);
+  await page.route('**/api/invites', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        message: 'ยังเชื่อมต่อระบบบันทึกไม่ได้ (ยังไม่ได้เปิดเซิร์ฟเวอร์ API)',
+      }),
+    }),
+  );
+  await page.getByRole('button', { name: 'ตกลง แล้วเจอกันนะ' }).click();
+  await expect(page).toHaveURL(/\?r=/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('บีม 🥰');
+});
+
 test('frontend-only mode reopens Unicode URL and escapes HTML', async ({ page }) => {
   await page.goto('http://127.0.0.1:5174/');
   await fill(page, '<img src=x>');
