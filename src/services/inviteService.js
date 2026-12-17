@@ -1,7 +1,7 @@
 import { decodePayload, encodePayload, makeSummaryUrl } from '../lib/payload';
 import { validateInvite } from '../../shared/validation.js';
 
-export const storageMode = import.meta.env.VITE_STORAGE_MODE || 'server';
+export const storageMode = import.meta.env.VITE_STORAGE_MODE?.trim().toLowerCase() || 'server';
 if (!['server', 'url'].includes(storageMode))
   throw new Error('VITE_STORAGE_MODE must be server or url');
 
@@ -50,6 +50,11 @@ export async function loadInvite(search, signal) {
     }
   }
   if (params.has('id')) {
+    if (storageMode === 'url') {
+      const error = new Error('ลิงก์นัดหมายนี้ต้องเปิดผ่านเซิร์ฟเวอร์ เริ่มนัดใหม่ได้เลยนะ');
+      error.status = 404;
+      throw error;
+    }
     const token = params.get('id');
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
       const error = new Error('ลิงก์นัดหมายไม่ถูกต้อง เริ่มใหม่ได้เลยนะ');

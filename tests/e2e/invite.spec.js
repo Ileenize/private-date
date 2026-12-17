@@ -117,15 +117,34 @@ test('API outage falls back to a shareable URL summary', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toContainText('บีม 🥰');
 });
 
-test('frontend-only mode reopens Unicode URL and escapes HTML', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5174/');
-  await fill(page, '<img src=x>');
+test('frontend-only mode reopens Unicode URL and escapes HTML without calling /api', async ({
+  page,
+  context,
+}) => {
+  const apiRequests = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
+  });
+  await page.goto(`http://127.0.0.1:5174/?id=${'a'.repeat(43)}`);
+  await expect(page.getByRole('alert')).toContainText('เซิร์ฟเวอร์');
+  await expect(page).toHaveURL('http://127.0.0.1:5174/');
+  await fill(page, '<img src=x> บีม 🥰');
   await page.getByRole('button', { name: 'ตกลง แล้วเจอกันนะ' }).click();
   await expect(page).toHaveURL(/\?r=/);
+  const summaryUrl = page.url();
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('<img src=x>');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('<img src=x> บีม 🥰');
   expect(await page.locator('.summary-page img').count()).toBe(0);
   await expect(page.locator('.wish-detail dd')).toHaveText('คาเฟ่ริมสวน\nชานม 🧋');
+  const other = await context.newPage();
+  other.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
+  });
+  await other.goto(summaryUrl);
+  await expect(other.getByRole('heading', { level: 1 })).toContainText('<img src=x> บีม 🥰');
+  await expect(other.locator('.wish-detail dd')).toHaveText('คาเฟ่ริมสวน\nชานม 🧋');
+  await other.close();
+  expect(apiRequests).toEqual([]);
 });
 
 test('keyboard decline focus moves safely and never confirms; reduced motion supported', async ({

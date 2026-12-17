@@ -17,9 +17,13 @@ try {
   );
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const errors = [];
+  const apiRequests = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
   });
   const response = await page.goto(`http://127.0.0.1:${server.address().port}`);
   assert.ok(response.headers()['content-security-policy']);
@@ -48,8 +52,26 @@ try {
   if (process.env.REVIEW_SCREENSHOTS)
     await page.screenshot({ path: '/tmp/little-date-modal.png', fullPage: true });
   await page.getByRole('button', { name: 'ตกลง แล้วเจอกันนะ' }).click();
-  await page.waitForURL(/\?id=/);
+  await page.waitForURL(/\?r=/);
   await page.locator('.summary-ticket').waitFor();
+  assert.deepEqual(apiRequests, [], 'URL mode must not call /api/* on confirmation');
+  const summaryUrl = page.url();
+  const reopened = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    reopened.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
+    });
+    await reopened.goto(summaryUrl);
+    await reopened.locator('.summary-ticket').waitFor();
+    assert.ok((await reopened.getByRole('heading', { level: 1 }).textContent()).includes('บีม 🥰'));
+    assert.equal(
+      await reopened.locator('.wish-detail dd').textContent(),
+      'กินชาบูแล้วไปเดินเล่นด้วยกัน 🧋',
+    );
+    assert.deepEqual(apiRequests, [], 'URL mode must not call /api/* when reopening summary link');
+  } finally {
+    await reopened.close();
+  }
   if (process.env.REVIEW_SCREENSHOTS)
     await page.screenshot({ path: '/tmp/little-date-summary.png', fullPage: true });
   await page.setViewportSize({ width: 320, height: 740 });
@@ -65,7 +87,7 @@ try {
   assert.ok((await page.getByLabel('ข้อความสำหรับคัดลอก').inputValue()).includes('บีม 🥰'));
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: built app, CSP, widths 320/390/768/1440/1920, server confirmation, summary, clipboard fallback; no browser errors.',
+    'PASS: built app, CSP, widths 320/390/768/1440/1920, URL mode confirmation (?r= without /api), summary reopen, clipboard fallback; no browser errors.',
   );
 } finally {
   await browser?.close();
