@@ -1,0 +1,7 @@
+node_modules
+package-lock.json
+dist
+server/data
+playwright-report
+test-results
+docs/PRD-original.md
