@@ -6,8 +6,18 @@ import InviteIntro from './components/invite/InviteIntro';
 import InviteForm from './components/invite/InviteForm';
 import ConfirmModal from './components/invite/ConfirmModal';
 import SummaryCard from './components/summary/SummaryCard';
+import HistoryModal from './components/history/HistoryModal';
 import Toast from './components/ui/Toast';
 import { useToast } from './hooks/useToast';
+import {
+  buildHistoryPath,
+  clearHistory,
+  getHistoryEntryId,
+  isInviteSaved,
+  loadHistory,
+  removeHistoryEntry,
+  saveHistoryEntry,
+} from './lib/history';
 import { loadInvite, saveInvite } from './services/inviteService';
 
 export default function App() {
@@ -19,6 +29,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [celebrate, setCelebrate] = useState(false);
+  const [history, setHistory] = useState(() => loadHistory());
+  const [historyOpen, setHistoryOpen] = useState(false);
   const saving = useRef(false);
   const { message, notify } = useToast();
   useEffect(() => {
@@ -58,6 +70,8 @@ export default function App() {
     setError('');
     try {
       const saved = await saveInvite(data);
+      const search = new URL(saved.url).search;
+      setHistory(saveHistoryEntry(saved.invite, search));
       window.history.replaceState(null, '', saved.url);
       setInvite(saved.invite);
       setDraft(null);
@@ -70,9 +84,28 @@ export default function App() {
       setBusy(false);
     }
   }
+  function toggleHistory(targetInvite, search) {
+    if (isInviteSaved(targetInvite, history)) {
+      setHistory(removeHistoryEntry(getHistoryEntryId(targetInvite)));
+      notify('นำนัดนี้ออกจากประวัติแล้ว');
+    } else {
+      setHistory(saveHistoryEntry(targetInvite, search));
+      notify('บันทึกนัดนี้ลงประวัติแล้ว ♡');
+    }
+  }
+  function openHistoryEntry(entry) {
+    window.history.pushState(null, '', buildHistoryPath(entry));
+    setInvite(entry.invite);
+    setDraft(null);
+    setLoadError('');
+    setNotice('');
+    setCelebrate(false);
+    setHistoryOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   return (
     <div className="app-shell">
-      <Header />
+      <Header historyCount={history.length} onOpenHistory={() => setHistoryOpen(true)} />
       <main id="main">
         {loading ? (
           <div className="loading-state" role="status">
@@ -89,7 +122,15 @@ export default function App() {
             </button>
           </div>
         ) : invite ? (
-          <SummaryCard invite={invite} notify={notify} celebrate={celebrate} />
+          <SummaryCard
+            invite={invite}
+            notify={notify}
+            celebrate={celebrate}
+            isSaved={isInviteSaved(invite, history)}
+            historyCount={history.length}
+            onToggleHistory={toggleHistory}
+            onOpenHistory={() => setHistoryOpen(true)}
+          />
         ) : (
           <div className="invite-layout">
             <InviteIntro />
@@ -112,6 +153,23 @@ export default function App() {
           busy={busy}
           error={error}
           onEdit={() => setDraft(null)}
+        />
+      )}
+      {historyOpen && (
+        <HistoryModal
+          entries={history}
+          currentInvite={invite}
+          onOpen={openHistoryEntry}
+          onRemove={(id) => {
+            setHistory(removeHistoryEntry(id));
+            notify('ลบนัดนี้ออกจากประวัติแล้ว');
+          }}
+          onClear={() => {
+            setHistory(clearHistory());
+            notify('ล้างประวัติการเดททั้งหมดแล้ว');
+          }}
+          onClose={() => setHistoryOpen(false)}
+          notify={notify}
         />
       )}
     </div>

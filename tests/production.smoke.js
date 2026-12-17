@@ -55,6 +55,14 @@ try {
   await page.waitForURL(/\?r=/);
   await page.locator('.summary-ticket').waitFor();
   assert.deepEqual(apiRequests, [], 'URL mode must not call /api/* on confirmation');
+  assert.equal(
+    await page.getByRole('button', { name: /บันทึกในประวัติแล้ว/ }).getAttribute('aria-pressed'),
+    'true',
+  );
+  await page.getByRole('button', { name: /ประวัติการเดท \(1 รายการ\)/ }).click();
+  await page.getByRole('dialog', { name: 'ประวัติการเดทของเรา' }).waitFor();
+  assert.ok((await page.locator('.history-list').textContent()).includes('บีม 🥰'));
+  await page.getByRole('button', { name: 'ปิดหน้าต่างประวัติ' }).click();
   const summaryUrl = page.url();
   const reopened = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   try {
@@ -67,6 +75,11 @@ try {
     assert.equal(
       await reopened.locator('.wish-detail dd').textContent(),
       'กินชาบูแล้วไปเดินเล่นด้วยกัน 🧋',
+    );
+    await reopened.getByRole('button', { name: 'บันทึกเก็บไว้ในประวัติ' }).click();
+    assert.equal(
+      await reopened.getByRole('button', { name: /บันทึกในประวัติแล้ว/ }).getAttribute('aria-pressed'),
+      'true',
     );
     assert.deepEqual(apiRequests, [], 'URL mode must not call /api/* when reopening summary link');
   } finally {

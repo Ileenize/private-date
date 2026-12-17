@@ -1,10 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarPlus, Check, Copy, Download, Heart, Link, Share2 } from 'lucide-react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  CalendarPlus,
+  Check,
+  Copy,
+  Download,
+  Heart,
+  History,
+  Link,
+  Share2,
+} from 'lucide-react';
 import InviteDetails from './InviteDetails';
 import CopyFallback from '../ui/CopyFallback';
 import { downloadCalendar, googleCalendarUrl, summaryText } from '../../lib/calendar';
+import { encodePayload } from '../../lib/payload';
 
-export default function SummaryCard({ invite, notify, celebrate }) {
+export default function SummaryCard({
+  invite,
+  notify,
+  celebrate,
+  isSaved = false,
+  historyCount = 0,
+  onToggleHistory,
+  onOpenHistory,
+}) {
   const [manualCopy, setManualCopy] = useState('');
   const headingRef = useRef(null);
   useEffect(() => {
@@ -29,6 +49,11 @@ export default function SummaryCard({ invite, notify, celebrate }) {
     } catch (error) {
       if (error.name !== 'AbortError') setManualCopy(window.location.href);
     }
+  }
+  function toggleSave() {
+    if (!onToggleHistory) return;
+    const search = window.location.search || `?r=${encodePayload(invite)}`;
+    onToggleHistory(invite, search);
   }
   return (
     <section className="summary-page">
@@ -85,6 +110,29 @@ export default function SummaryCard({ invite, notify, celebrate }) {
           <Copy size={17} />
           คัดลอกข้อความสรุป
         </button>
+        {onToggleHistory && (
+          <div className="history-save-row">
+            <button
+              type="button"
+              className={`button history-save-button ${isSaved ? 'saved' : 'secondary'}`}
+              aria-pressed={isSaved}
+              onClick={toggleSave}
+            >
+              {isSaved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
+              {isSaved ? 'บันทึกในประวัติแล้ว ♡' : 'บันทึกเก็บไว้ในประวัติ'}
+            </button>
+            {onOpenHistory && (
+              <button
+                type="button"
+                className="button secondary history-view-button"
+                onClick={onOpenHistory}
+              >
+                <History size={16} />
+                ดูประวัติ ({historyCount})
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {manualCopy && <CopyFallback value={manualCopy} onClose={() => setManualCopy('')} />}
       <div className="calendar-actions">
